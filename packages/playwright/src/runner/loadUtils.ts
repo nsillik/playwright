@@ -200,9 +200,6 @@ export async function createRootSuite(testRun: TestRun, errors: TestError[], sho
     filterTestsRemoveEmptySuites(rootSuite, test => testsInThisShard.has(test));
   }
 
-  if (config.postShardTestFilters.length)
-    filterTestsRemoveEmptySuites(rootSuite, test => config.postShardTestFilters.every(filter => filter(test)));
-
   const topLevelProjects = [];
   // Now prepend dependency projects without filtration.
   {
@@ -218,6 +215,11 @@ export async function createRootSuite(testRun: TestRun, errors: TestError[], sho
         topLevelProjects.push(project);
     }
   }
+
+  // Apply post-shard filters (e.g. --last-failed) after dependency projects are added,
+  // so that the filter can see tests from all projects, not just top-level ones.
+  if (config.postShardTestFilters.length)
+    filterTestsRemoveEmptySuites(rootSuite, test => config.postShardTestFilters.every(filter => filter(test)));
 
   return { rootSuite, topLevelProjects };
 }

@@ -878,3 +878,40 @@ test('should run last failed tests in a shard', async ({ runInlineTest }) => {
   expect(result2.output).not.toContain('b.spec.js:3:11 › pass-b');
   expect(result2.output).toContain('b.spec.js:4:11 › fail-b');
 });
+
+test('should run last failed tests with project dependencies', async ({ runInlineTest }) => {
+  const workspace = {
+    'playwright.config.ts': `
+      module.exports = {
+        projects: [
+          { name: 'default', testMatch: /.*default.*/ },
+          { name: 'sequential', testMatch: /.*sequential.*/, dependencies: ['default'] },
+        ],
+      };
+    `,
+    'default.spec.js': `
+      import { test, expect } from '@playwright/test';
+      test('pass', async () => {});
+      test('fail', async () => {
+        expect(1).toBe(2);
+      });
+    `,
+    'sequential.spec.js': `
+      import { test, expect } from '@playwright/test';
+      test('setup', async () => {});
+    `,
+  };
+
+  // First run: 'fail' test in the default project fails.
+  // 'sequential' tests do not run because their dependency ('default') has failures.
+  const result1 = await runInlineTest(workspace);
+  expect(result1.exitCode).toBe(1);
+  expect(result1.passed).toBe(1);
+  expect(result1.failed).toBe(1);
+
+  // Second run with --last-failed: should find the failed test in the dependency project.
+  const result2 = await runInlineTest(workspace, {}, {}, { additionalArgs: ['--last-failed'] });
+  expect(result2.exitCode).toBe(1);
+  expect(result2.failed).toBe(1);
+  expect(result2.output).toContain('fail');
+});
